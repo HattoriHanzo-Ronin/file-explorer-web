@@ -1,0 +1,25 @@
+:root {
+    font-family: system-ui, sans-serif;
+    color: #172033;
+    background: #f5f7fb;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+}
+
+.home-page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 64px 24px;
+}
