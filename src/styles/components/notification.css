@@ -1,0 +1,47 @@
+.notification-region {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    width: min(400px, calc(100vw - 32px));
+    z-index: 30;
+    display: grid;
+    gap: 10px;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+}
+.notification {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 12px 12px 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+}
+.notification > svg {
+    color: var(--accent);
+}
+.notification p {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+}
+.notification .icon-button {
+    flex-shrink: 0;
+}
+.notification-error {
+    border-left-color: var(--danger);
+    background: var(--danger-muted);
+}
+.notification-error > svg {
+    color: var(--danger);
+}
+@media (max-width: 600px) {
+    .notification-region {
+        right: 16px;
+        bottom: 16px;
+    }
+}
