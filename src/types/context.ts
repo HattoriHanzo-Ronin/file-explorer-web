@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { ListViewMode, MessageParams } from "./ui";
+import type { ExecuteApiRequest } from "./api-response";
 import type LoadingManager from "../ui/loading-manager";
 
 /** Shared web application state, following the Android context boundary */
@@ -16,6 +17,7 @@ export type AppContextType = AppStateContextType;
 
 export interface OperationContextType {
     readonly loadingManager: LoadingManager;
+    readonly executeApiRequest: ExecuteApiRequest;
 }
 
 export interface NotificationContextValue {

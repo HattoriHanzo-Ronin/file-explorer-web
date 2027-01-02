@@ -23,7 +23,7 @@
 .notification > svg {
     color: var(--accent);
 }
-.notification p {
+.notification-content {
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
@@ -44,4 +44,16 @@
         right: 16px;
         bottom: 16px;
     }
+}
+
+.notification-code {
+    display: block;
+    color: var(--text-muted);
+    font-size: 11px;
+    margin-top: 4px;
+}
+.notification-content ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    font-size: 12px;
 }

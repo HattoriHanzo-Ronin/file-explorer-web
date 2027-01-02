@@ -24,12 +24,13 @@ export function useNotifications(): NotificationContextValue {
 
 function Notification(props: NotificationProps) {
     const {
-        notification: { id, message, tone = "info" },
+        notification: { id, message, tone = "info", code, details },
         onDismiss
     } = props;
     const [isHovered, setIsHovered] = useState<boolean>(false);
     const [isFocused, setIsFocused] = useState<boolean>(false);
     const isPaused = isHovered || isFocused;
+    const validationDetails = details === undefined ? [] : Array.isArray(details) ? details : [details];
 
     useEffect(() => {
         if (tone === "error" || isPaused) {
@@ -53,7 +54,22 @@ function Notification(props: NotificationProps) {
             }}
         >
             <Icon name={tone === "success" ? "check" : "info"} />
-            <p role={tone === "error" ? "alert" : "status"}>{message}</p>
+            <div className="notification-content" role={tone === "error" ? "alert" : "status"}>
+                <p>{message}</p>
+                {code && <span className="notification-code">{code}</span>}
+                {validationDetails.length > 0 && (
+                    <ul>
+                        {validationDetails.map(function ({ field, message: detail }, index) {
+                            return (
+                                <li key={index}>
+                                    {field ? `${field}: ` : ""}
+                                    {detail}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
+            </div>
             <button
                 type="button"
                 className="icon-button"
