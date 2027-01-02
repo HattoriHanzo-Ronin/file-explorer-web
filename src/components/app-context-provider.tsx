@@ -1,6 +1,8 @@
 import { createContext, useContext, useState } from "react";
 import type { PropsWithChildren } from "react";
 import type { AppContextType, AppStateContextType } from "../types/context";
+import type { AuthUser } from "../types/auth";
+import type { ApiError } from "../types/api-error";
 import type { ListViewMode } from "../types/ui";
 import NotificationProvider from "./notification-provider";
 import OperationProvider from "./operation-provider";
@@ -24,13 +26,22 @@ export default function AppContextProvider(props: PropsWithChildren) {
     const [viewMode, setViewMode] = useState<ListViewMode>("LARGE_ICONS");
     const [isLoading, setIsLoading] = useState<boolean>(false);
     const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+    const [user, setUser] = useState<AuthUser | null>(null);
+    const [isRestoring, setIsRestoring] = useState<boolean>(true);
+    const [sessionError, setSessionError] = useState<ApiError | null>(null);
     const value: AppStateContextType = {
         viewMode,
         setViewMode,
         isLoading,
         setIsLoading,
         isAuthenticated,
-        setIsAuthenticated
+        setIsAuthenticated,
+        user,
+        setUser,
+        isRestoring,
+        setIsRestoring,
+        sessionError,
+        setSessionError
     };
 
     return (

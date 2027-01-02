@@ -107,8 +107,8 @@ export default function HomePage() {
             <div className="development-note">
                 <Icon name="info" />
                 <p>
-                    Estamos construyendo la experiencia web. El acceso remoto y las transferencias estarán disponibles
-                    en las próximas etapas.
+                    El acceso con tu cuenta ya está disponible. Estamos preparando el explorador remoto y las
+                    transferencias.
                 </p>
             </div>
             <AppDialog
@@ -126,8 +126,8 @@ export default function HomePage() {
                     carpetas desde tu equipo, sin un explorador de almacenamiento local.
                 </p>
                 <p>
-                    Esta primera versión establece la interfaz y la navegación. Todavía no conecta con el servidor ni
-                    realiza operaciones sobre archivos.
+                    La autenticación ya conecta con el gateway. El explorador y las operaciones sobre archivos se
+                    incorporarán en las siguientes etapas.
                 </p>
             </AppDialog>
         </div>
