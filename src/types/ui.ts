@@ -1,9 +1,10 @@
 import type { PropsWithChildren } from "react";
+import type { ApiError } from "./api-error";
 
 export type ListViewMode = "LIST" | "SMALL_ICONS" | "LARGE_ICONS";
 export type NotificationTone = "info" | "success" | "error";
 
-export interface MessageParams {
+export interface MessageParams extends Partial<ApiError> {
     readonly message: string;
     readonly tone?: NotificationTone;
 }
