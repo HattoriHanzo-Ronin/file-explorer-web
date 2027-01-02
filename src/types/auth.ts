@@ -1,3 +1,5 @@
+import type { ApiError } from "./api-error";
+
 export type UserRole = "ADMIN" | "FTP" | "NET";
 
 export interface LoginRequest {
@@ -24,4 +26,14 @@ export interface CsrfToken {
     readonly token: string;
     readonly headerName: string;
     readonly parameterName: string;
+}
+
+/** Login outcome retaining the gateway failure for the form */
+export type LoginResult = { readonly success: true } | { readonly success: false; readonly error: ApiError };
+
+/** Session restoration outcome retaining gateway or invalidation failures */
+export type SessionRestoreResult = { readonly success: true } | { readonly success: false; readonly error?: ApiError };
+
+export interface SessionRestoreParams {
+    readonly requestRevision?: number;
 }

@@ -4,6 +4,9 @@ import NAVIGATION_ROUTES from "../constants/navigation";
 import containDialogFocus from "../ui/dialog-focus";
 import Icon from "./icon";
 import { useAppContext } from "./app-context-provider";
+import { useOperationContext } from "./operation-provider";
+import { useNotifications } from "./notification-provider";
+import { API_ERRORS } from "../config/api";
 import LoadingWindow from "./loading-window";
 import "../styles/app/shell.css";
 
@@ -127,7 +130,12 @@ function MobileNavigation(props: { readonly onClose: () => void }) {
 }
 
 export default function AppLayout() {
-    const { isAuthenticated } = useAppContext();
+    const { SESSION_INVALIDATED, INVALID_RESPONSE } = API_ERRORS;
+    const { isAuthenticated, user, isRestoring } = useAppContext();
+    const { authManager } = useOperationContext();
+    const { showMessage } = useNotifications();
+    const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
+    const logoutPending = useRef<boolean>(false);
     const { pathname } = useLocation();
     const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
     const contentRef = useRef<HTMLElement>(null);
@@ -138,6 +146,26 @@ export default function AppLayout() {
         document.title = `${pageTitle} · File Explorer`;
         contentRef.current?.focus();
     }, [pathname, pageTitle]);
+
+    async function logout(): Promise<void> {
+        if (logoutPending.current) {
+            return;
+        }
+
+        logoutPending.current = true;
+        setIsLoggingOut(true);
+        try {
+            const result = await authManager.logout();
+            if (!result.success && result.error.status !== 401 && result.error.code !== SESSION_INVALIDATED.code) {
+                showMessage({ ...result.error, tone: "error" });
+            }
+        } catch {
+            showMessage({ ...INVALID_RESPONSE, tone: "error" });
+        } finally {
+            logoutPending.current = false;
+            setIsLoggingOut(false);
+        }
+    }
 
     return (
         <div className="app-shell">
@@ -177,9 +205,23 @@ export default function AppLayout() {
                         <strong>{pageTitle}</strong>
                     </div>
                     {isAuthenticated ? (
-                        <span className="session-badge">
-                            <Icon name="check" />
-                            Sesión activa
+                        <div className="session-actions">
+                            <span className="session-badge">
+                                <Icon name="check" />
+                                {user?.username ?? "Sesión activa"}
+                            </span>
+                            <button
+                                className="button button-secondary button-small"
+                                type="button"
+                                disabled={isLoggingOut}
+                                onClick={() => void logout()}
+                            >
+                                {isLoggingOut ? "Cerrando sesión…" : "Cerrar sesión"}
+                            </button>
+                        </div>
+                    ) : isRestoring ? (
+                        <span className="session-badge" role="status">
+                            Restaurando sesión…
                         </span>
                     ) : (
                         <Link className="button button-secondary button-small" to={NAVIGATION_ROUTES.LOGIN}>

@@ -192,26 +192,8 @@ export default class AxiosApiClient implements ApiClient {
 
     private getCsrf(): Promise<CsrfToken> {
         this.csrfRequest ??= this.httpClient
-            .get<unknown>(CSRF, { timeout: AUTH_TIMEOUT_MS })
-            .then(({ data }) => {
-                if (
-                    data === null ||
-                    typeof data !== "object" ||
-                    !("token" in data) ||
-                    typeof data.token !== "string" ||
-                    !data.token ||
-                    !("headerName" in data) ||
-                    typeof data.headerName !== "string" ||
-                    !data.headerName ||
-                    !("parameterName" in data) ||
-                    typeof data.parameterName !== "string"
-                ) {
-                    throw new Error("Invalid CSRF response");
-                }
-
-                const { token, headerName, parameterName } = data;
-                return { token, headerName, parameterName };
-            })
+            .get<CsrfToken>(CSRF, { timeout: AUTH_TIMEOUT_MS })
+            .then(({ data }) => data)
             .catch((failure: unknown) => {
                 this.csrfRequest = undefined;
                 throw failure;
