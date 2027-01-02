@@ -14,7 +14,7 @@ import openBrowser from "./browser-session.mjs";
 
 const BROWSER_PATH = process.env.BROWSER_PATH;
 const ENTRIES = [{ name: "Documentos", type: "DIR" }];
-const { AUTH, CSRF, FTP, MKDIR, USERS } = API_PATHS;
+const { AUTH, REFRESH, CSRF, FTP, MKDIR, USERS } = API_PATHS;
 
 function send(response, data, status = 200, headers = {}) {
     response.writeHead(status, { "Content-Type": "application/json", ...headers });
@@ -59,6 +59,11 @@ test(
 
                     if (headers["x-xsrf-token"] !== "csrf-token" || !headers.cookie?.includes("csrf=fixture-csrf")) {
                         send(response, { code: "ACCESS_DENIED", message: "Missing CSRF" }, 403);
+                        return;
+                    }
+
+                    if (target.pathname === REFRESH) {
+                        send(response, { code: "AUTHENTICATION_REQUIRED", message: "Autenticación requerida" }, 401);
                         return;
                     }
 
@@ -127,6 +132,7 @@ test(
             assert.ok(viteAddress && typeof viteAddress !== "string");
             browser = await openBrowser(BROWSER_PATH);
             await browser.navigate(`http://127.0.0.1:${viteAddress.port}/tests/components/api.html`);
+            await browser.waitFor("document.querySelector('[data-fixture-ready]')?.dataset.fixtureReady === 'true'");
             await browser.click("Login");
             await browser.waitFor("document.querySelector('output').textContent.includes('tester')");
             assert.equal(

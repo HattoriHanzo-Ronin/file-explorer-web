@@ -130,6 +130,16 @@ async function openBrowser(executable) {
             },
             key: async (key, code, windowsVirtualKeyCode) => {
                 await command("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode });
+                if (key === "Enter") {
+                    await command("Input.dispatchKeyEvent", {
+                        type: "char",
+                        text: "\r",
+                        key,
+                        code,
+                        windowsVirtualKeyCode
+                    });
+                }
+
                 await command("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
             },
             close: async () => {

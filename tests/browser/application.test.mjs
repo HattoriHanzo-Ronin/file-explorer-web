@@ -81,7 +81,7 @@ test("web layout, navigation and shared UI", { skip: !BROWSER_PATH, timeout: 600
             await browser.navigate(`${APP_URL}/files`);
             await browser.waitFor("location.pathname === '/login'");
             assert.match(await browser.evaluate("document.querySelector('h1').textContent"), /conexión/);
-            assert.equal(await browser.evaluate("document.querySelectorAll('input[type=password]').length"), 0);
+            assert.equal(await browser.evaluate("document.querySelectorAll('input[type=password]').length"), 1);
             await browser.navigate(`${APP_URL}/transfers`);
             await browser.waitFor("location.pathname === '/login'");
             await browser.click("Volver al inicio");
