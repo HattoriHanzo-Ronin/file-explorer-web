@@ -6,16 +6,18 @@ The project aims to preserve the Android application's architectural principles 
 
 ## Project status
 
-The first UI foundation is implemented:
+The UI foundation and HTTP communication layer are implemented:
 
 - A responsive workspace shell with desktop sidebar and mobile navigation.
 - Public home and access pages, protected remote-file and transfer routes, and a not-found page.
 - Automatic light and dark styling based on the browser/system preference, without a manual theme selector.
 - Reusable dialogs, inline and application-level loading indicators, and dismissible notifications.
 - Shared application state and an operation provider, following the Android application's boundaries.
+- A typed `ApiClient` with an injected Axios implementation, centralized execution and public gateway configuration.
+- Cookie-based HTTP authentication methods and CSRF protection.
 - Unit and browser interaction tests, alongside build, linting and formatting checks.
 
-Authentication, backend integration, remote file operations, transfers and directory synchronization are not implemented yet. Protected routes redirect to the access page, which explains the current status without collecting credentials. Authenticated screens are placeholders for future integration; no sample files or simulated operations are presented as real functionality.
+The authentication manager, session restoration workflow, file-management screens, transfers and directory synchronization are not implemented yet. The HTTP client provides authentication, directory queries, remote mutations and thumbnail status methods, ready for those workflows to use. Protected routes redirect to the access page, which explains the current status without collecting credentials. Authenticated screens are placeholders for future integration; no sample files or simulated operations are presented as real functionality.
 
 ## Technology stack
 
@@ -31,47 +33,60 @@ The following versions are installed in the current project:
 | TypeScript ESLint         | 8.79.0            | TypeScript linting                  |
 | ESLint React Hooks plugin | 7.1.1             | React Hooks linting                 |
 | Prettier                  | 3.10.1            | Code formatting                     |
-| Axios                     | 1.23.0            | Available for future HTTP requests  |
+| Axios                     | 1.23.0            | HTTP communication with the gateway |
 | React Router              | 8.5.3             | Public and protected browser routes |
 
-Axios is installed for future API integration. React Router handles the current public and protected routes. pnpm is the package manager; the local setup uses version 12.31.0. Dependency resolutions are recorded in `pnpm-lock.yaml`.
+Axios implements the API communication layer. React Router handles the current public and protected routes. pnpm is the package manager; the local setup uses version 12.31.0. Dependency resolutions are recorded in `pnpm-lock.yaml`.
 
 ## Architecture overview
 
 The application starts in `src/main.tsx`. `src/App.tsx` composes the providers, browser routes and their authentication guard. Its structure adapts the existing Android application rather than introducing a separate business architecture:
 
-| Area                                      | Current responsibility                                                                               |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `src/components/app-context-provider.tsx` | Shared view, authentication and loading state, with no Android storage or permission dependencies    |
-| `src/components/operation-provider.tsx`   | Creates and injects the loading manager; API and authentication services will be added progressively |
-| `src/components`                          | Workspace layout, dialogs, loading indicators and notifications                                      |
-| `src/pages`                               | Home, access, protected file and transfer placeholders, and not-found screens                        |
-| `src/types`                               | Shared state and UI contracts                                                                        |
-| `src/constants`                           | Navigation paths                                                                                     |
-| `src/ui`                                  | The Android `LoadingManager`, reused unchanged, and browser dialog focus handling                    |
-| `src/styles`                              | Shared design tokens, application layout and component/page styles                                   |
-| `public/assets`                           | Public assets, including the original application favicon                                            |
+| Area                                      | Current responsibility                                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `src/components/app-context-provider.tsx` | Shared view, authentication and loading state, with no Android storage or permission dependencies |
+| `src/components/operation-provider.tsx`   | Creates and injects the API client and loading manager; exposes centralized request execution     |
+| `src/components`                          | Workspace layout, dialogs, loading indicators and notifications                                   |
+| `src/pages`                               | Home, access, protected file and transfer placeholders, and not-found screens                     |
+| `src/types`                               | Shared state and UI contracts                                                                     |
+| `src/utils/api`                           | HTTP behavior contract and the Axios implementation under `impl`                                  |
+| `src/config`                              | Public API paths, base URL, timeouts and fallback errors                                          |
+| `src/constants`                           | Navigation paths                                                                                  |
+| `src/ui`                                  | The Android `LoadingManager`, reused unchanged, and browser dialog focus handling                 |
+| `src/styles`                              | Shared design tokens, application layout and component/page styles                                |
+| `public/assets`                           | Public assets, including the original application favicon                                         |
 
-The favicon is the original Android application icon, copied unchanged to `public/assets/favicon.png` and served at `/assets/favicon.png`, following the asset layout used by `api-cpanel`.
+The favicon is the original Android application icon, copied unchanged to `public/assets/favicon.png` and served at `/assets/favicon.png`.
 
 The dialog preserves Android's `visible`, `onAccept`, optional `onCancel` and `acceptDisabled` contract, using native HTML dialogs for the browser. The loading manager keeps the loading state active until all concurrent operations finish, including failure paths. Notifications support informational, success and error messages; errors remain until dismissed, while other messages auto-dismiss only when neither hovered nor focused.
 
 As functionality is introduced, the application will progressively add:
 
-- An API client and centralized request management.
 - An authentication manager and browser-based session management.
 - Separation between UI components, application state and business logic.
 - Typed contracts with independent implementations and injected dependencies.
 - Remote file and transfer management.
 - WebSocket-based directory synchronization.
 
-The intended backend flow is:
+API requests follow this boundary:
 
 ```text
 Browser application -> Spring Boot API gateway -> Node.js API -> FTP operations
 ```
 
-The browser will communicate with the Spring Boot API gateway. The Node.js API remains responsible for business logic, permissions, persistence and FTP operations. The browser will access remote files through the API rather than connecting directly to the FTP service.
+The HTTP client communicates with the Spring Boot API gateway. The Node.js API remains responsible for business logic, permissions, persistence and FTP operations. Remote file requests go through that gateway; the browser does not connect directly to FTP or the internal Node.js API.
+
+### API communication
+
+`ApiClient` lives in `src/utils/api/api-client.ts`; `AxiosApiClient` receives its HTTP dependency through `ApiClientDependencies`. DTOs and response types preserve File Explorer's `success/data` and `success/error` results. Directory responses retain `Data-Version`; moves retain independent `Origin-Version` and `Destination-Version` values. Blank root-directory sentinels are omitted from HTTP requests as in Android.
+
+Browser authentication uses the public gateway endpoints `/auth/web`, `/auth/web/refresh` and `/auth/web/csrf`, credentials enabled, and a shared CSRF bootstrap before writes. The gateway owns the HttpOnly access and refresh cookies; the browser client receives the authenticated user without reading or persisting authentication tokens. Successful logout clears the cached CSRF token. A rejected CSRF bootstrap can be requested again; a 403 invalidates the cache for the next call without automatically replaying a mutation.
+
+The authentication response and refresh/logout signatures intentionally follow Spring's browser contract instead of Android's Bearer-token transport. Native transfer restoration, local filesystem adapters, authenticated native image sources and WebSocket lifecycle management are outside this HTTP layer.
+
+Consumers use `useOperationContext().executeApiRequest((client) => client.getDirectory(dir), options)`. Foreground requests share `LoadingManager`; background requests skip the global indicator. Errors are displayed once by default, including their original code, message and validation details. `showError: false` suppresses feedback, and background requests are silent unless explicitly configured otherwise. Cancellation does not generate an error notification. A callback that throws still releases loading state and propagates its exception.
+
+Server codes, messages and valid array or singleton validation details are preserved, with the HTTP status added when available. Generic fallback errors apply only when no structured API error is available. Login, session refresh and CSRF bootstrap requests use a ten-second timeout. Other requests keep Axios's unlimited timeout to preserve support for long remote operations; these settings are centralized in `src/config/api.ts`.
 
 ### Web platform considerations
 
@@ -83,7 +98,7 @@ Local file interactions will use browser-native capabilities and supported file 
 
 ## Planned features
 
-All features in this section are planned; the UI foundation does not yet implement these operations:
+The following user-facing workflows are planned. Corresponding HTTP methods may already exist in `ApiClient`, but the application screens do not invoke them yet:
 
 - Authentication and session management.
 - Remote directory listing and navigation.
@@ -106,7 +121,7 @@ All features in this section are planned; the UI foundation does not yet impleme
 
 The repository does not currently pin Node.js or pnpm through `engines` or `packageManager` fields. The versions above describe the current development setup.
 
-The UI foundation runs without a backend. Future remote functionality will require access to the Spring Boot API gateway and its supporting services. No backend URL, API proxy or application environment variables are configured yet.
+The application shell runs without a backend and does not request or restore a session on startup. Actual API calls require a reachable Spring Boot public gateway and its supporting services.
 
 ## Installation
 
@@ -119,6 +134,23 @@ pnpm dev
 ```
 
 Open the URL printed by Vite. The development command binds the server to `0.0.0.0`.
+
+### Gateway configuration
+
+Copy the public example when configuring a local gateway:
+
+```bash
+cp .env.example .env
+```
+
+| Variable           | Purpose                                                                                       |
+| ------------------ | --------------------------------------------------------------------------------------------- |
+| `API_PROXY_TARGET` | Spring gateway origin used by Vite development and preview; remains server-side               |
+| `VITE_API_URL`     | Optional public gateway base URL embedded in the browser build; empty uses the current origin |
+
+With `API_PROXY_TARGET` configured, Vite forwards `/auth/web`, `/users` and `/ftp` to Spring, including nested endpoints. Production static deployments must route these paths to the gateway too, or set `VITE_API_URL` at build time. For a separate origin, configure Spring's allowed origins and credentialed CORS; browser cookie restrictions still apply.
+
+The gateway issues Secure, HttpOnly authentication and CSRF cookies. Use HTTPS for deployed browser access; local development must use HTTPS or a trusted localhost context supported by the browser. The proxy retains normal upstream certificate verification. Keep internal service URLs and secrets out of `VITE_*` variables, which are public.
 
 ## Development commands
 
@@ -133,10 +165,10 @@ Open the URL printed by Vite. The development command binds the server to `0.0.0
 
 Additional test commands:
 
-| Command             | Script                                 | Purpose                                                     |
-| ------------------- | -------------------------------------- | ----------------------------------------------------------- |
-| `pnpm test`         | `node --test tests/ui/*.test.ts`       | Test loading-manager behavior using the Node.js test runner |
-| `pnpm test:browser` | `node --test tests/browser/*.test.mjs` | Test the UI in an external Chromium-compatible browser      |
+| Command             | Script                                 | Purpose                                                   |
+| ------------------- | -------------------------------------- | --------------------------------------------------------- |
+| `pnpm test`         | `node --test "tests/**/*.test.ts"`     | Test loading-manager and API-client behavior with Node.js |
+| `pnpm test:browser` | `node --test tests/browser/*.test.mjs` | Test the UI in an external Chromium-compatible browser    |
 
 `pnpm build` writes production assets to `dist`. Run it before `pnpm preview`.
 
@@ -151,9 +183,9 @@ pnpm build
 pnpm test
 ```
 
-ESLint is configured in `eslint.config.js`; Prettier uses `.prettierrc` and `.prettierignore`. These configurations were copied from `api-cpanel`.
+ESLint is configured in `eslint.config.js`; Prettier uses `.prettierrc` and `.prettierignore`.
 
-Unit tests cover loading results, overlapping operations and cleanup after failures. Browser tests cover responsive layout, automatic light/dark styling and live system color-scheme changes, public and protected navigation, dialog focus and keyboard handling, notifications (including overlapping focus and hover), and shared loading state. They use a separate fixture under `tests/components` to exercise components and authenticated navigation without adding a fake login to the application.
+Unit tests cover loading results, overlapping operations, API routes and payloads, directory versions, error preservation, transport failures, and shared CSRF bootstrap, recovery and invalidation. Browser tests cover responsive layout, automatic light/dark styling and live system color-scheme changes, public and protected navigation, dialog focus and keyboard handling, notifications (including overlapping focus and hover), and shared loading state. Fixtures under `tests/components` exercise components and authenticated navigation without adding a fake login to the application. An API integration test starts its own simulated gateway and Vite proxy to verify actual HttpOnly cookies, CSRF, StrictMode initialization, concurrent loading, background/silent errors, and validation details in the browser. This validates the wire contract without claiming connectivity to a deployed gateway.
 
 To run browser tests, start `pnpm dev` in another terminal and provide a Chromium-compatible executable:
 
