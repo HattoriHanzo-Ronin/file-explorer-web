@@ -6,7 +6,7 @@ The project aims to preserve the Android application's architectural principles 
 
 ## Project status
 
-The UI foundation and HTTP communication layer are implemented:
+The UI foundation, HTTP communication layer and browser session management are implemented:
 
 - A responsive workspace shell with desktop sidebar and mobile navigation.
 - Public home and access pages, protected remote-file and transfer routes, and a not-found page.
@@ -14,10 +14,12 @@ The UI foundation and HTTP communication layer are implemented:
 - Reusable dialogs, inline and application-level loading indicators, and dismissible notifications.
 - Shared application state and an operation provider, following the Android application's boundaries.
 - A typed `ApiClient` with an injected Axios implementation, centralized execution and public gateway configuration.
-- Cookie-based HTTP authentication methods and CSRF protection.
+- Cookie-based authentication and CSRF protection.
+- A centralized authentication manager with startup restoration, shared refresh and session-expiration handling.
+- An accessible login form, saved-destination navigation and logout from the application header.
 - Unit and browser interaction tests, alongside build, linting and formatting checks.
 
-The authentication manager, session restoration workflow, file-management screens, transfers and directory synchronization are not implemented yet. The HTTP client provides authentication, directory queries, remote mutations and thumbnail status methods, ready for those workflows to use. Protected routes redirect to the access page, which explains the current status without collecting credentials. Authenticated screens are placeholders for future integration; no sample files or simulated operations are presented as real functionality.
+Remote file browsing and operation workflows, transfers and directory synchronization are not implemented yet. The HTTP client provides authentication, directory queries, remote mutations and thumbnail status methods, ready for those workflows to use. Protected routes wait for initial session restoration before rendering or redirecting to the login form. Login returns to the requested internal destination, including its query and fragment. Authenticated screens are placeholders for future integration; no sample files or simulated operations are presented as real functionality.
 
 ## Technology stack
 
@@ -42,19 +44,20 @@ Axios implements the API communication layer. React Router handles the current p
 
 The application starts in `src/main.tsx`. `src/App.tsx` composes the providers, browser routes and their authentication guard. Its structure adapts the existing Android application rather than introducing a separate business architecture:
 
-| Area                                      | Current responsibility                                                                            |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `src/components/app-context-provider.tsx` | Shared view, authentication and loading state, with no Android storage or permission dependencies |
-| `src/components/operation-provider.tsx`   | Creates and injects the API client and loading manager; exposes centralized request execution     |
-| `src/components`                          | Workspace layout, dialogs, loading indicators and notifications                                   |
-| `src/pages`                               | Home, access, protected file and transfer placeholders, and not-found screens                     |
-| `src/types`                               | Shared state and UI contracts                                                                     |
-| `src/utils/api`                           | HTTP behavior contract and the Axios implementation under `impl`                                  |
-| `src/config`                              | Public API paths, base URL, timeouts and fallback errors                                          |
-| `src/constants`                           | Navigation paths                                                                                  |
-| `src/ui`                                  | The Android `LoadingManager`, reused unchanged, and browser dialog focus handling                 |
-| `src/styles`                              | Shared design tokens, application layout and component/page styles                                |
-| `public/assets`                           | Public assets, including the original application favicon                                         |
+| Area                                      | Current responsibility                                                                          |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `src/components/app-context-provider.tsx` | Shared view, authenticated user, session restoration/error and loading state                    |
+| `src/components/operation-provider.tsx`   | Injects API/authentication/loading managers, starts restoration and coordinates request renewal |
+| `src/components`                          | Workspace layout, dialogs, loading indicators and notifications                                 |
+| `src/pages`                               | Home, access, protected file and transfer placeholders, and not-found screens                   |
+| `src/types`                               | Shared state and UI contracts                                                                   |
+| `src/utils/auth`                          | Authentication lifecycle contract and cookie implementation under `impl`                        |
+| `src/utils/api`                           | HTTP behavior contract and the Axios implementation under `impl`                                |
+| `src/config`                              | Public API paths, base URL, timeouts and fallback errors                                        |
+| `src/constants`                           | Navigation paths                                                                                |
+| `src/ui`                                  | The Android `LoadingManager`, reused unchanged, and browser dialog focus handling               |
+| `src/styles`                              | Shared design tokens, application layout and component/page styles                              |
+| `public/assets`                           | Public assets, including the original application favicon                                       |
 
 The favicon is the original Android application icon, copied unchanged to `public/assets/favicon.png` and served at `/assets/favicon.png`.
 
@@ -62,7 +65,6 @@ The dialog preserves Android's `visible`, `onAccept`, optional `onCancel` and `a
 
 As functionality is introduced, the application will progressively add:
 
-- An authentication manager and browser-based session management.
 - Separation between UI components, application state and business logic.
 - Typed contracts with independent implementations and injected dependencies.
 - Remote file and transfer management.
@@ -88,19 +90,32 @@ Consumers use `useOperationContext().executeApiRequest((client) => client.getDir
 
 Server codes, messages and valid array or singleton validation details are preserved, with the HTTP status added when available. Generic fallback errors apply only when no structured API error is available. Login, session refresh and CSRF bootstrap requests use a ten-second timeout. Other requests keep Axios's unlimited timeout to preserve support for long remote operations; these settings are centralized in `src/config/api.ts`.
 
+### Authentication and sessions
+
+`AuthManager` defines the lifecycle contract; `CookieAuthManager` receives the API client and shared-state setters through its dependency contract. Authentication tokens remain in the gateway's HttpOnly cookies. Session state keeps the authenticated user and lifecycle metadata in memory; credentials and authentication tokens are not persisted in browser storage.
+
+Startup restoration runs once through a shared refresh request, including under React StrictMode. Protected routes show a restoration indicator while it is pending. An absent session opens the login form without an expiration error. Connection failures leave a retry action available; failed refresh does not clear a known session unless authentication is definitively rejected.
+
+Concurrent restoration callers share a single pending refresh. Login waits for an ongoing restoration before sending credentials. Session revisions let late unauthorized responses reuse an already completed renewal and prevent outdated authentication responses from changing the current session.
+
+`executeApiRequest` renews the session after a 401 and retries the rejected request once. A second 401 clears local authentication and returns to login with expiration feedback. Foreground requests and their retries use the shared loading manager; session renewal is coordinated independently.
+
+Logout revokes the gateway session and clears local state only after success or definitive expiration. If access has expired, it attempts one refresh and one additional logout. A connection failure keeps the known session available and exposes the failure for retry. Local `clearSession` invalidates application state; it does not claim to revoke HttpOnly cookies.
+
+The login form supports validation details, password visibility, keyboard submission and restoration retry. Credentials remain in the form only while needed, and the password is cleared after the login response. Authentication behavior stays in the manager and request coordinator; screen components handle input and feedback.
+
 ### Web platform considerations
 
 The interface is designed for browser and desktop interactions and adapts to mobile browsers. It takes familiar file-workspace patterns as a reference while keeping File Explorer's own visual identity. There is no local-storage browser; uploading files and directories by drag and drop is planned.
 
 Android-specific features such as native sharing, Kotlin modules and unrestricted local filesystem access will not be migrated directly.
 
-Local file interactions will use browser-native capabilities and supported file system APIs. Alternative workflows will be provided where browser support or permission restrictions require them. Android session storage and native transfer implementations will require web-specific counterparts; their implementation details are not defined yet.
+Local file interactions will use browser-native capabilities and supported file system APIs. Alternative workflows will be provided where browser support or permission restrictions require them. Browser sessions use gateway-managed HttpOnly cookies; native transfer implementations will require separate browser-specific workflows.
 
 ## Planned features
 
 The following user-facing workflows are planned. Corresponding HTTP methods may already exist in `ApiClient`, but the application screens do not invoke them yet:
 
-- Authentication and session management.
 - Remote directory listing and navigation.
 - List and grid visualization.
 - Remote file thumbnails.
@@ -121,7 +136,7 @@ The following user-facing workflows are planned. Corresponding HTTP methods may 
 
 The repository does not currently pin Node.js or pnpm through `engines` or `packageManager` fields. The versions above describe the current development setup.
 
-The application shell runs without a backend and does not request or restore a session on startup. Actual API calls require a reachable Spring Boot public gateway and its supporting services.
+Startup attempts to restore the browser session through the public gateway. A reachable Spring Boot gateway and its supporting services are required for authentication and remote calls. Public screens remain available when restoration fails, and the login form exposes recovery feedback.
 
 ## Installation
 
@@ -165,10 +180,10 @@ The gateway issues Secure, HttpOnly authentication and CSRF cookies. Use HTTPS f
 
 Additional test commands:
 
-| Command             | Script                                 | Purpose                                                   |
-| ------------------- | -------------------------------------- | --------------------------------------------------------- |
-| `pnpm test`         | `node --test "tests/**/*.test.ts"`     | Test loading-manager and API-client behavior with Node.js |
-| `pnpm test:browser` | `node --test tests/browser/*.test.mjs` | Test the UI in an external Chromium-compatible browser    |
+| Command             | Script                                 | Purpose                                                    |
+| ------------------- | -------------------------------------- | ---------------------------------------------------------- |
+| `pnpm test`         | `node --test "tests/**/*.test.ts"`     | Test loading, API and authentication behavior with Node.js |
+| `pnpm test:browser` | `node --test tests/browser/*.test.mjs` | Test the UI in an external Chromium-compatible browser     |
 
 `pnpm build` writes production assets to `dist`. Run it before `pnpm preview`.
 
@@ -185,7 +200,7 @@ pnpm test
 
 ESLint is configured in `eslint.config.js`; Prettier uses `.prettierrc` and `.prettierignore`.
 
-Unit tests cover loading results, overlapping operations, API routes and payloads, directory versions, error preservation, transport failures, and shared CSRF bootstrap, recovery and invalidation. Browser tests cover responsive layout, automatic light/dark styling and live system color-scheme changes, public and protected navigation, dialog focus and keyboard handling, notifications (including overlapping focus and hover), and shared loading state. Fixtures under `tests/components` exercise components and authenticated navigation without adding a fake login to the application. An API integration test starts its own simulated gateway and Vite proxy to verify actual HttpOnly cookies, CSRF, StrictMode initialization, concurrent loading, background/silent errors, and validation details in the browser. This validates the wire contract without claiming connectivity to a deployed gateway.
+Unit tests cover loading, API contracts and CSRF, plus login results, shared refresh, revision reuse, outdated authentication responses, expiration, logout retry and recovery after connection failures. Browser tests cover responsive layout, automatic light/dark styling and live system color-scheme changes, public and protected navigation, dialog focus and keyboard handling, notifications (including overlapping focus and hover), and shared loading state. Fixtures under `tests/components` exercise components and authenticated navigation without adding a fake login to the application. API and authentication integration tests start simulated gateways behind the real Vite proxy. They verify HttpOnly cookies, CSRF, StrictMode restoration, login validation and keyboard submission, reload restoration, destination preservation, logout/refresh failures, shared request renewal and expiration, alongside concurrent loading and error feedback. This validates the wire contract without claiming connectivity to a deployed gateway.
 
 To run browser tests, start `pnpm dev` in another terminal and provide a Chromium-compatible executable:
 
